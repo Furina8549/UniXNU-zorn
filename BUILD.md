@@ -36,13 +36,18 @@ cd UniXNU && ./unixnu defconfig zorn_ios26_defconfig -D ../UniXNU-zorn
 ## 拿不到的东西
 
 - **kernel**：需要 Xcode 27.0（27A266a）与私有固定输入树 `references/ios26-build-inputs-20261107/`；Linux 备选路径要 `/opt/unixnu-linux` 工具链（由 Xcode 派生的 clang／cctools／migcom／lzfse 组成）与 Apple SDK。两者都不在普通 Linux 机器上。
-- **firmware（FD）**：`uefi-zorn` 只是板级包，需叠加到 `42fe5637` 的 `Mu-Silicium` 检出。该检出不可公开获取。
+- **firmware（FD）**：`uefi-zorn` 只是板级包，需叠加到 `42fe5637` 的 `Mu-Silicium` 检出。以 `Mu-Silicium/Mu-Silicium` 名义克隆时会被要求认证，说明它不是公开仓库。
 - **payload / boot.img / userdata**：以 `kernel.macho` 与 23G90 IPSW 原件（`kernelcache`、`DeviceTree`、`trustcache`）为输入，随 kernel 一并阻塞。
 
 所以本仓库的完整可刷机 release **只能在 macOS 上按 `docs/build-and-debug.md` 的固定输入流程产出**；Linux 侧能复现的只有上面的 UEFI 组件。任何声称“Linux 直接出 boot.img”的产物都不符合本仓库的口径。
 
 ## 发布注意
 
-`.github/workflows/package.yml` 的 repack／发布任务绑定 self-hosted macOS runner 与私有 `vars`（`ZORN_V371_VERIFIED`、`ZORN_OFFLINE_PACKAGE_ROOT`），只在 `pull_request` 与 `workflow_dispatch` 触发；缺 runner 时该步骤会整段跳过，这不是构建失败。按 `AGENTS.md`，不得机械改固定 SHA，也不得绕过预检。
+`.github/workflows/package.yml` 只有两个 job，都不发布 Release：
+
+- `preflight`：`runs-on: macos-26`（GitHub 托管 runner），`pull_request` 命中路径过滤或 `workflow_dispatch` 时触发，只做 profile 预检、`dtc` 编出 `zorn.dtb` 并上传 JSON 附件。
+- `repack-v371`：仅当 `workflow_dispatch` 勾选 `repack_v371` 时运行，`runs-on: [self-hosted, macOS, zorn-offline]`，依赖私有 `vars`（`ZORN_V371_VERIFIED`、`ZORN_OFFLINE_PACKAGE_ROOT`）。
+
+workflow 内没有 "publish release assets" 步骤，权限也只给了 `contents: read`。所以发布 Release 只能人工做：建 tag、写说明、手动上传资产；按 `AGENTS.md`，不得机械改固定 SHA，也不得绕过预检。
 
 新增代码使用 BSD-2-Clause-Patent；Apple 镜像、厂商二进制与生成镜像留在本地工作区。
