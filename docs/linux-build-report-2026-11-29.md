@@ -1,6 +1,6 @@
 # K80 iOS 26.6.2 EFI 构建报告（Linux 侧，2026-11-29）
 
-本文件记录在 **Linux x86_64 主机**（2 核 / 3.9 GB RAM，无 Xcode、无 macOS）上，对 `ios-26.6.2-23G90` 目标的实际构建结果：哪些步骤已经产出真实二进制、哪些步骤受硬门槛阻塞。所有数字均来自本次构建日志与产物文件。
+本文件记录在 **Linux x86_64 主机**（2 核 / 3.94 GB RAM，无 Xcode、无 macOS）上，对 `ios-26.6.2-23G90` 目标的实际构建结果：哪些步骤已经产出真实二进制、哪些步骤受硬门槛阻塞。所有数字均来自本次构建日志与产物文件。
 
 ## 结论速览
 
@@ -77,12 +77,17 @@ DEBUG：
 
 ## 未完成的三个硬门槛
 
-1. **firmware**：`unixnu build firmware --uefi uefi-zorn` 直接拒绝，`uefi-zorn` 只是板级包，需要叠加到固定提交 `42fe5637` 的 `Mu-Silicium` 检出（含 Common／Silicon／ACPI／EDK II／giulia SM8650 DXE）。该检出在本环境不可获取，仓库也未公开，无法继续。
-2. **kernel**：23G90 原生 release 要求 Xcode 27.0（27A266a）与 `references/ios26-build-inputs-20261107/` 私有固定输入树；Linux 备选路径需要 `scripts/linux/setup-toolchain.py` 把 Xcode 派生的 clang／cctools／migcom／lzfse 装到 `/opt/unixnu-linux`，并需要 Apple SDK 与 `xnu-10063.141.1`。本机无 root、无 macOS，二者都走不通；2 核 3.9 GB 也跑不动 XNU 全量编译。
+1. **firmware**：`unixnu build firmware --uefi uefi-zorn` 直接拒绝，`uefi-zorn` 只是板级包，需要叠加到固定提交 `42fe5637` 的 `Mu-Silicium` 检出（含 Common／Silicon／ACPI／EDK II／giulia SM8650 DXE）。以 `Mu-Silicium/Mu-Silicium` 名义克隆时被要求认证，即它不是公开可见的仓库，无法继续。
+2. **kernel**：23G90 原生 release 要求 Xcode 27.0（27A266a）与 `references/ios26-build-inputs-20261107/` 私有固定输入树；Linux 备选路径需要 `scripts/linux/setup-toolchain.py` 把 Xcode 派生的 clang／cctools／migcom／lzfse 装到 `/opt/unixnu-linux`，并需要 Apple SDK 与 `xnu-10063.141.1`。本机无 root、无 macOS，二者都走不通；2 核 3.94 GB 也跑不动 XNU 全量编译。
 3. **payload / bootimg / userdata**：全部以 kernel 产物（`kernel.macho`）和 IPSW 原件（23G90 的 `kernelcache`、`DeviceTree`、`trustcache`）为输入，上一步阻塞即全部阻塞。
 
 ## 关于 Release
 
-`package.yml` 的 `repack`／`publish release assets` 任务绑定 self-hosted macOS runner 与私有 `vars`（`ZORN_V371_VERIFIED`、`ZORN_OFFLINE_PACKAGE_ROOT`），并且只在 `pull_request` 与 `workflow_dispatch` 触发。在没有那台 runner 的仓库上，这条链路会整段灰掉被跳过——跳过是设计使然，不是构建失败。
+`package.yml` 只有两个 job，都不发布 Release：
+
+- `preflight`：`runs-on: macos-26`（GitHub 托管 runner），`pull_request` 命中路径过滤或 `workflow_dispatch` 时触发，只做 profile 预检、`dtc` 编出 `zorn.dtb`、上传 JSON 附件。
+- `repack-v371`：仅在 `workflow_dispatch` 且勾选 `repack_v371` 时运行，`runs-on: [self-hosted, macOS, zorn-offline]`，需要私有 `vars`（`ZORN_V371_VERIFIED`、`ZORN_OFFLINE_PACKAGE_ROOT`）。
+
+workflow 里没有任何 "publish release assets" 步骤，也没有 `permissions: contents: write`（只给了 `contents: read`）。所以发布 Release 必须人工做：建 tag、写说明、手动上传资产。
 
 要发布本报告对应的产物，在普通 GitHub Release 上手动挂 `UniXNU-zorn-efi-aarch64-2026-11-29.zip` 即可；打 tag 前请注意 `AGENTS.md` 要求：不得机械改固定 SHA，也不得绕过预检。
